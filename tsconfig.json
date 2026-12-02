@@ -6,9 +6,6 @@
     "strictFunctionTypes": true,
     "noImplicitReturns": true,
     "lib": ["WebWorker", "ES2020", "ES2023.Array"],
-    "paths": {
-      "*.ts": ["*"]
-    }
   },
   "include": ["src/*.ts"],
 }

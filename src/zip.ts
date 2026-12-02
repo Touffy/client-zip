@@ -57,10 +57,11 @@ export async function* loadFiles(files: ForAwaitable<ZipEntryDescription & Metad
   // write files
   for await (const file of files) {
     const flags = flagNameUTF8(file, options.buffersAreUTF8)
-    yield fileHeader(file, flags)
+    const compress = !!file.deflate
+    yield fileHeader(file, flags, compress)
     yield new Uint8Array(file.encodedName)
     if (file.isFile) {
-      yield* fileData(file)
+      yield* compress ? deflatedFileData(file) : fileData(file)
     }
     const bigFile = file.uncompressedSize! >= 0xffffffffn
     const bigOffset = offset >= 0xffffffffn
@@ -68,12 +69,12 @@ export async function* loadFiles(files: ForAwaitable<ZipEntryDescription & Metad
     const zip64HeaderLength = (bigOffset * 12 | bigFile * 28) as Zip64FieldLength
     yield dataDescriptor(file, bigFile)
 
-    centralRecord.push(centralHeader(file, offset, flags, zip64HeaderLength))
+    centralRecord.push(centralHeader(file, offset, flags, zip64HeaderLength, compress))
     centralRecord.push(file.encodedName)
     if (zip64HeaderLength) centralRecord.push(zip64ExtraField(file, offset, zip64HeaderLength))
     if (bigFile) offset += 8n // because the data descriptor will have 64-bit sizes
     fileCount++
-    offset += BigInt(fileHeaderLength + descriptorLength + file.encodedName.length) + file.uncompressedSize!
+    offset += BigInt(fileHeaderLength + descriptorLength + file.encodedName.length) + (file.compressedSize ?? file.uncompressedSize!)
     archiveNeedsZip64 ||= bigFile
   }
 
@@ -115,11 +116,11 @@ export async function* loadFiles(files: ForAwaitable<ZipEntryDescription & Metad
   yield makeUint8Array(end)
 }
 
-export function fileHeader(file: ZipEntryDescription & Metadata, flags = 0) {
+export function fileHeader(file: ZipEntryDescription & Metadata, flags = 0, compress = false) {
   const header = makeBuffer(fileHeaderLength)
   header.setUint32(0, fileHeaderSignature)
   header.setUint32(4, 0x2d_00_0800 | flags) // ZIP version 4.5 | flags, bit 3 on = size and CRCs will be zero
-  // leave compression = zero (2 bytes) until we implement compression
+  if (compress) header.setUint16(8, 8, true) // compression method = DEFLATE
   formatDOSDateTime(file.modDate, header, 10)
   // leave CRC = zero (4 bytes) because we'll write it later, in the central repo
   // leave lengths = zero (2x4 bytes) because we'll write them later, in the central repo
@@ -148,29 +149,59 @@ export async function* fileData(file: ZipFileDescription & Metadata) {
   }
 }
 
+/** Like fileData, but yields the file's bytes compressed with DEFLATE,
+ * while the CRC and uncompressedSize are computed on the original bytes. */
+export async function* deflatedFileData(file: ZipFileDescription & Metadata) {
+  let { bytes } = file
+  if ("then" in bytes) bytes = await bytes
+  const source = bytes instanceof Uint8Array
+    ? new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes as Uint8Array); controller.close() } })
+    : bytes
+  file.crc = 0
+  file.uncompressedSize = 0n
+  file.compressedSize = 0n
+  const reader = source.pipeThrough(new TransformStream({
+    transform(chunk: Uint8Array, controller) {
+      file.crc = crc32(chunk, file.crc)
+      file.uncompressedSize! += BigInt(chunk.length)
+      controller.enqueue(chunk)
+    }
+  })).pipeThrough(new CompressionStream("deflate-raw")).getReader()
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      file.compressedSize += BigInt(value!.length)
+      yield value!
+    }
+  } finally {
+    reader.cancel()
+  }
+}
+
 export function dataDescriptor(file: ZipEntryDescription & Metadata, needsZip64: boolean) {
   const header = makeBuffer(descriptorLength + (needsZip64 ? 8 : 0))
   header.setUint32(0, descriptorSignature)
   header.setUint32(4, file.isFile ? file.crc! : 0, true)
   if (needsZip64) {
-    header.setBigUint64(8, file.uncompressedSize!, true)
+    header.setBigUint64(8, file.compressedSize ?? file.uncompressedSize!, true)
     header.setBigUint64(16, file.uncompressedSize!, true)
   } else {
-    header.setUint32(8, clampInt32(file.uncompressedSize!), true)
+    header.setUint32(8, clampInt32(file.compressedSize ?? file.uncompressedSize!), true)
     header.setUint32(12, clampInt32(file.uncompressedSize!), true)
   }
   return makeUint8Array(header)
 }
 
-export function centralHeader(file: ZipEntryDescription & Metadata, offset: bigint, flags = 0, zip64HeaderLength: Zip64FieldLength = 0) {
+export function centralHeader(file: ZipEntryDescription & Metadata, offset: bigint, flags = 0, zip64HeaderLength: Zip64FieldLength = 0, compress = false) {
   const header = makeBuffer(centralHeaderLength)
   header.setUint32(0, centralHeaderSignature)
   header.setUint32(4, 0x2d03_2d_00) // UNIX app version 4.5 | ZIP version 4.5
   header.setUint16(8, 0x0800 | flags) // flags, bit 3 on
-  // leave compression = zero (2 bytes) until we implement compression
+  if (compress) header.setUint16(10, 8, true) // compression method = DEFLATE
   formatDOSDateTime(file.modDate, header, 12)
   header.setUint32(16, file.isFile ? file.crc! : 0, true)
-  header.setUint32(20, clampInt32(file.uncompressedSize!), true)
+  header.setUint32(20, clampInt32(file.compressedSize ?? file.uncompressedSize!), true)
   header.setUint32(24, clampInt32(file.uncompressedSize!), true)
   header.setUint16(28, file.encodedName.length, true)
   header.setUint16(30, zip64HeaderLength, true)

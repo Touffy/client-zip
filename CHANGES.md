@@ -1,3 +1,7 @@
+## 2.6.0:
+
+* new: entries can be deflated by using the `compress` option.
+
 ## 2.5.1:
 
 * bugfix: the error from aborting the input stream is now passed on by the output stream.
