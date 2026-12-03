@@ -1,11 +1,11 @@
 {
   "compilerOptions": {
     "moduleResolution": "nodenext",
-    "module": "ES2015",
-    "target": "ES2020",
+    "module": "nodenext",
+    "target": "ES2023",
     "strictFunctionTypes": true,
     "noImplicitReturns": true,
-    "lib": ["WebWorker", "ES2020", "ES2023.Array"],
+    "lib": ["WebWorker", "ES2023"],
   },
   "include": ["src/*.ts"],
 }

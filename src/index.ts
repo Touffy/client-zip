@@ -1,4 +1,3 @@
-import "./polyfills.ts"
 import { type BufferLike, type StreamLike, normalizeInput, ReadableFromIterator } from "./input.ts"
 import { type Metadata, normalizeMetadata, isSizeExact } from "./metadata.ts"
 import { loadFiles, contentLength, type ForAwaitable } from "./zip.ts"

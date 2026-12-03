@@ -1,6 +1,9 @@
 ## 2.6.0:
 
 * new: entries can be deflated by using the `compress` option.
+* improved: entries with a known size less than 4GB require ZIP version 2.0 instead of 4.5.
+  (the overall archive still requires 4.5)
+* slightly breaking: build target moved to ES2023 and removed old polyfills
 
 ## 2.5.1:
 

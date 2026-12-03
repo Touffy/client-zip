@@ -7,7 +7,7 @@
 
 `client-zip` concatenates multiple files (e.g. from multiple HTTP requests) into a single ZIP, **in the browser**, so you can let your users download all the files in one click. It does *not* compress the files or unzip existing archives.
 
-`client-zip` is lightweight (7.8 kB minified, 3.6 kB gzipped), dependency-free, and 40 times faster than the old JSZip.
+`client-zip` is lightweight (7.9 kB minified, 3.6 kB gzipped), dependency-free, and 40 times faster than the old JSZip.
 
 * [Quick Start](#Quick-Start)
 * [Compatibility](#Compatibility)
@@ -53,7 +53,7 @@ async function downloadTestZip() {
 
 client-zip works in all modern browsers (and Deno) out of the box. If you bundle it with your app and try to transpile it down to lower than ES2020, it will break because it needs BigInts. [Version 1.x](https://www.npmjs.com/package/client-zip/v/nozip64) may be painfully transpiled down to as low as ES2015.
 
-The default release of version 2 targets ES2020 and is a bare ES module + an IIFE version suitable for a ServiceWorker's `importScript`. Version 1 releases were built for ES2018.
+The default release of version 2 targets ES2023 and is a bare ES module + an IIFE version suitable for a ServiceWorker's `importScript`. Version 1 releases were built for ES2018.
 
 When necessary, client-zip version 2 will generate Zip64 archives. Entries whose size is known in advance (a `File`, `Blob`, string, buffer, a `Response` with a Content-Length and no Content-Encoding, or any input with a `size`) and that need no Zip64 field say "ZIP version 2.0 required to unzip". Other entries specify version 4.5, because a stream of unknown length might turn out to need Zip64; those may not be readable by every ZIP reader out there. If an entry announced as 2.0 ends up needing a Zip64 field after all (because it starts beyond 4 GiB in the archive, or a given `size` was wrong), its central directory record says 4.5 while its local header still says 2.0.
 
@@ -175,14 +175,14 @@ Now, comparing bundle size is clearly unfair because the others do a bunch of th
 
 |                    | `client-zip`@2.6.0 | fflate@0.7.4 | zip.js@2.7.14 | conflux@4.0.3 | JSZip@3.10.1  |
 |--------------------|-------------------:|-------------:|--------------:|--------------:|--------------:|
-| minified           |             7.8 kB |      29.8 kB |      163.2 kB |      198.8 kB |       94.9 kB |
+| minified           |             7.9 kB |      29.8 kB |      163.2 kB |      198.8 kB |       94.9 kB |
 | minified + gzipped |             3.6 kB |        11 kB |         58 kB |       56.6 kB |       27.6 kB |
 
 The datasets I used in the new tests are not public domain, but nothing sensitive either ; I can send them if you ask.
 
 # Known Issues
 
-* MS Office documents must be stored using ZIP version 2.0 ([#59](https://github.com/Touffy/client-zip/issues/59)): give client-zip the entries' sizes (or use Blobs) so it can announce version 2.0, or use client-zip^1.
+* MS Office documents must be stored using ZIP version 2.0 ([#59](https://github.com/Touffy/client-zip/issues/59)): give client-zip the entries' sizes (or use Blobs) so it can announce version 2.0, or use client-zip@nozip64.
 * client-zip cannot be bundled by SSR frameworks that expect it to run server-side too ([workaround](https://github.com/Touffy/client-zip/issues/28#issuecomment-1018033984)).
 * Firefox may kill a Service Worker that is still feeding a download ([workaround](https://github.com/Touffy/client-zip/issues/46#issuecomment-1259223708)).
 * Safari could not download from a Service Worker until version 15.4 (released 4 march 2022).
@@ -193,6 +193,7 @@ The datasets I used in the new tests are not public domain, but nothing sensitiv
 
 **New in version 2**: it now generates Zip64 archives, which increases the limit on file size to 4 Exabytes (because of JavaScript numbers) and total size to 18 Zettabytes.
 **New in version 2.2**: archive size can be predicted and used as the response's Content-Length.
+**New in version 2.6**: entries may be compressed based on their MIME type or individual setting (incompatible with length prediction).
 
 If you need a feature, you're very welcome to [open an issue](https://github.com/Touffy/client-zip/issues) or submit a pull request.
 
