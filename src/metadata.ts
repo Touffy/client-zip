@@ -4,7 +4,7 @@ import type { BufferLike, StreamLike } from "./input.ts"
 export type Metadata = {
   encodedName: Uint8Array
   uncompressedSize?: number
-  /** set while writing a compressed file */
+  /** bytes actually written for the file's data (differs from uncompressedSize only when compressing) */
   compressedSize?: number
   /** whether this file will be compressed (its own `compress` property, or else the `compress` option) */
   deflate?: boolean

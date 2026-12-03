@@ -78,7 +78,7 @@ export function fileHeader(file: ZipFileDescription & Metadata, flags = 0, compr
   const header = makeBuffer(fileHeaderLength)
   header.setUint32(0, fileHeaderSignature)
   header.setUint32(4, 0x14_00_0800 | flags) // ZIP version 2.0 | flags, bit 3 on = size and CRCs will be zero
-  if (compress) header.setUint16(8, 8, true) // compression method = DEFLATE
+  if (compress) header.setUint16(8, 8, true) // compression method 8 = DEFLATE
   formatDOSDateTime(file.modDate, header, 10)
   // leave CRC = zero (4 bytes) because we'll write it later, in the central repo
   // leave lengths = zero (2x4 bytes) because we'll write them later, in the central repo
@@ -133,7 +133,8 @@ export async function* deflatedFileData(file: ZipFileDescription & Metadata) {
       yield value!
     }
   } finally {
-    reader.cancel()
+    // release the pipe (and the source) if the archive is abandoned midway
+    reader.cancel().catch(() => {})
   }
 }
 
