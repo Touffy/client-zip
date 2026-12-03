@@ -1,6 +1,6 @@
 import "./polyfills.ts"
 import { type BufferLike, type StreamLike, normalizeInput, ReadableFromIterator } from "./input.ts"
-import { type Metadata, normalizeMetadata } from "./metadata.ts"
+import { type Metadata, normalizeMetadata, isSizeExact } from "./metadata.ts"
 import { loadFiles, contentLength, type ForAwaitable } from "./zip.ts"
 import { compressPattern, shouldCompress, never } from "./compress.ts"
 
@@ -69,7 +69,7 @@ function mapFiles(files: ForAwaitable<InputWithMeta | InputWithSizeMeta | InputW
       const [metaArgs, dataArgs] = normalizeArgs(res.value)
       // @ts-ignore type inference isn't good enough for this… yet…
       // but rewriting the code to be more explicit would make it longer
-      return { done: false, value: Object.assign(normalizeInput(...dataArgs), normalizeMetadata(...metaArgs), { deflate: !!pattern && shouldCompress(res.value, pattern) }) }
+      return { done: false, value: Object.assign(normalizeInput(...dataArgs), normalizeMetadata(...metaArgs), { sizeIsExact: isSizeExact(metaArgs[0], metaArgs[2]), deflate: !!pattern && shouldCompress(res.value, pattern) }) }
     },
     throw: iterator.throw?.bind(iterator),
     [Symbol.asyncIterator]() { return this }

@@ -114,7 +114,7 @@ Deno.test("the ZIP zip64ExtraField function makes Zip64 extra fields", () => {
 })
 
 Deno.test("the ZIP fileHeader function sets the DEFLATE method for compressed files", () => {
-  const file = {...baseFile}
+  const file = {...baseFile, zipVersion: 0x14}
   const actual = fileHeader(file, 0, true)
   const expected = BufferFromHex("504b030414000800080000109a4e0000000000000000000000000b000000")
   assertEquals(actual, expected)
@@ -132,16 +132,16 @@ Deno.test("the ZIP deflatedFileData function sets the original size and CRC, and
   const file = {...baseFile}
   const compressed = new Buffer()
   for await (const chunk of deflatedFileData(file)) compressed.writeSync(chunk)
-  assertStrictEquals(file.uncompressedSize, zipSpec.length)
+  assertStrictEquals(file.uncompressedSize, BigInt(zipSpec.length))
   assertStrictEquals(file.crc, 0xbb3afe3f)
-  assertStrictEquals(file.compressedSize, compressed.length)
+  assertStrictEquals(file.compressedSize, BigInt(compressed.length))
   assertEquals(file.compressedSize! < file.uncompressedSize!, true)
 })
 
 Deno.test("the ZIP deflatedFileData function also compresses streams", async () => {
   const file = {...baseFile, bytes: new Blob([zipSpec]).stream()}
   for await (const _ of deflatedFileData(file));
-  assertStrictEquals(file.uncompressedSize, zipSpec.length)
+  assertStrictEquals(file.uncompressedSize, BigInt(zipSpec.length))
   assertStrictEquals(file.crc, 0xbb3afe3f)
 })
 
@@ -153,10 +153,10 @@ Deno.test("the ZIP dataDescriptor function writes the compressed size first", ()
 })
 
 Deno.test("the ZIP centralHeader function sets the DEFLATE method and both sizes for compressed files", () => {
-  const file = {...baseFile, uncompressedSize: 0x10203040n, compressedSize: 0x01020304n, crc: 0x12345678}
+  const file = {...baseFile, uncompressedSize: 0x10203040n, compressedSize: 0x01020304n, crc: 0x12345678, zipVersion: 0x14}
   const offset = 0x01020304n
   const actual = centralHeader(file, offset, 0, 0, true)
-  const expected = BufferFromHex("504b0102150314000800080000109a4e7856341204030201403020100b0000000000000000000000b48104030201")
+  const expected = BufferFromHex("504b01022d0314000800080000109a4e7856341204030201403020100b0000000000000000000000b48104030201")
   assertEquals(actual, expected)
 })
 
@@ -205,4 +205,46 @@ Deno.test("the flagNameUTF8 function does whatever the option says about Buffers
   assertEquals(flagNameUTF8({encodedName: specName, nameIsBuffer: true}, true), 0b1000)
   assertEquals(flagNameUTF8({encodedName: invalidUTF8, nameIsBuffer: true}, false), 0)
   assertEquals(flagNameUTF8({encodedName: invalidUTF8, nameIsBuffer: true}, true), 0b1000)
+})
+
+Deno.test("the ZIP fileHeader function announces ZIP version 2.0 when the file is known to be small", () => {
+  const file = {...baseFile, zipVersion: 0x14}
+  const actual = fileHeader(file)
+  const expected = BufferFromHex("504b030414000800000000109a4e0000000000000000000000000b000000")
+  assertEquals(actual, expected)
+})
+
+Deno.test("the ZIP centralHeader function repeats ZIP version 2.0 from the local header", () => {
+  const file = {...baseFile, uncompressedSize: 0x10203040n, crc: 0x12345678, zipVersion: 0x14}
+  const offset = 0x01020304n
+  const actual = centralHeader(file, offset, 0)
+  const expected = BufferFromHex("504b01022d0314000800000000109a4e7856341240302010403020100b0000000000000000000000b48104030201")
+  assertEquals(actual, expected)
+})
+
+Deno.test("the ZIP centralHeader function says ZIP version 4.5 when the entry needs a Zip64 field", () => {
+  const file = {...baseFile, uncompressedSize: 0x10203040n, crc: 0x12345678, zipVersion: 0x14}
+  const offset = 0x101020304n
+  const actual = centralHeader(file, offset, 0, 12)
+  const expected = BufferFromHex("504b01022d032d000800000000109a4e7856341240302010403020100b000c000000000000000000b481ffffffff")
+  assertEquals(actual, expected)
+})
+
+Deno.test("the ZIP centralHeader function points both sizes and the offset to a 28-byte Zip64 field", () => {
+  // compressed below 4 GiB, original above, small offset: the Zip64 field holds all three values in order
+  const file = {...baseFile, uncompressedSize: 0x140000000n, compressedSize: 0x00500000n, crc: 0x12345678}
+  const offset = 0x01020304n
+  const actual = centralHeader(file, offset, 0, 28, true)
+  const expected = BufferFromHex("504b01022d032d000800080000109a4e78563412ffffffffffffffff0b001c000000000000000000b481ffffffff")
+  assertEquals(actual, expected)
+  const extra = zip64ExtraField(file, offset, 28)
+  assertEquals(extra, BufferFromHex("01001800000000400100000000005000000000000403020100000000"))
+})
+
+Deno.test("the ZIP zip64ExtraField function writes the original size, then the compressed size", () => {
+  const file = {...baseFile, uncompressedSize: 0x110203040n, compressedSize: 0x101020304n, crc: 0x12345678}
+  const offset = 0x01020304n
+  const actual = zip64ExtraField(file, offset, 28)
+  const expected = BufferFromHex("01001800403020100100000004030201010000000403020100000000")
+  assertEquals(actual, expected)
 })
